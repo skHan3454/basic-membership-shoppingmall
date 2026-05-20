@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>주문서 작성 - 공권유술 해운대 도장</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">공</span><strong>공권유술 해운대 도장<span>기초반 회원권 등록</span></strong></a>
+      <nav class="main-nav">
+        <a href="index.html">상품</a>
+        <a href="order.html">주문 확인</a>
+        <a href="admin.html">관리자</a>
+        <a href="cart.html" class="cart-link">장바구니 <span class="cart-badge" id="cartBadge">0</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="page-title-bar">
+      <h1>주문서 작성</h1>
+      <p>처음 버전은 결제 전에 주문 정보만 저장합니다.</p>
+    </div>
+
+    <div class="checkout-layout">
+      <section class="panel detail-panel">
+        <form id="checkoutForm" novalidate>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="customerName">이름 *</label>
+              <input id="customerName" autocomplete="name" required />
+              <span class="field-error" id="customerNameErr"></span>
+            </div>
+            <div class="form-group">
+              <label for="phone">연락처 *</label>
+              <input id="phone" type="tel" inputmode="tel" placeholder="010-0000-0000" autocomplete="tel" required />
+              <span class="field-error" id="phoneErr"></span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="address">주소 *</label>
+            <input id="address" autocomplete="street-address" required />
+            <span class="field-error" id="addressErr"></span>
+          </div>
+          <div class="form-group">
+            <label for="requestMemo">배송 요청사항</label>
+            <textarea id="requestMemo" placeholder="문 앞에 놓아주세요, 상담 후 결제 등"></textarea>
+          </div>
+          <button type="button" class="btn-ghost full" id="clearDraftBtn">입력 내용 초기화</button>
+
+          <div class="payment-box">
+            <strong>결제 안내</strong>
+            <p>현재 MVP는 PG 결제 없이 주문만 저장합니다. 운영자는 주문 확인 후 무통장입금, 상담 결제, Toss Payments 또는 PortOne 연동으로 확장할 수 있습니다.</p>
+          </div>
+
+          <button type="submit" class="btn-primary full" id="submitBtn">결제 전 주문 저장</button>
+        </form>
+      </section>
+
+      <aside class="checkout-summary">
+        <h2>주문 상품</h2>
+        <div id="orderItems"></div>
+        <div class="summary-row"><span>총 수량</span><strong id="totalQty">0개</strong></div>
+        <div class="summary-row total-row"><span>총 금액</span><strong id="totalPrice">0원</strong></div>
+        <a class="btn-ghost full" href="cart.html">장바구니 수정</a>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">공권유술 해운대 도장 © 2026</footer>
+
+  <script type="module">
+    import { createOrder } from './js/data-store.js';
+
+    const CART_KEY = 'cart';
+    const DRAFT_KEY = 'mall-checkout-draft';
+    const LAST_ORDER_ID_KEY = 'mall-last-order-id';
+    const FIELDS = ['customerName', 'phone', 'address', 'requestMemo'];
+
+    function money(value) {
+      return `${Number(value || 0).toLocaleString()}원`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[char]));
+    }
+
+    function readCart() {
+      try {
+        const cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+        return Array.isArray(cart) ? cart : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function updateCartBadge() {
+      const total = readCart().reduce((sum, item) => sum + Number(item.qty || 0), 0);
+      const badge = document.getElementById('cartBadge');
+      badge.textContent = total;
+      badge.style.display = total > 0 ? 'inline-flex' : 'none';
+    }
+
+    function saveDraft() {
+      const draft = {};
+      FIELDS.forEach(id => draft[id] = document.getElementById(id).value);
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    }
+
+    function loadDraft() {
+      try {
+        const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}');
+        FIELDS.forEach(id => {
+          if (draft[id]) document.getElementById(id).value = draft[id];
+        });
+      } catch {
+        localStorage.removeItem(DRAFT_KEY);
+      }
+    }
+
+    function renderSummary() {
+      const cart = readCart();
+      if (cart.length === 0) {
+        window.location.href = 'cart.html';
+        return;
+      }
+      const totalQty = cart.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+      const totalPrice = cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
+      document.getElementById('orderItems').innerHTML = cart.map(item => `
+        <div class="order-item-row">
+          <span>${escapeHtml(item.name)} × ${Number(item.qty || 0)}</span>
+          <strong>${money(Number(item.price || 0) * Number(item.qty || 0))}</strong>
+        </div>
+      `).join('');
+      document.getElementById('totalQty').textContent = `${totalQty}개`;
+      document.getElementById('totalPrice').textContent = money(totalPrice);
+    }
+
+    function setError(id, message) {
+      const input = document.getElementById(id);
+      const error = document.getElementById(`${id}Err`);
+      if (!error) return;
+      error.textContent = message;
+      input.classList.toggle('input-error', Boolean(message));
+    }
+
+    function validate() {
+      let ok = true;
+      ['customerName', 'phone', 'address'].forEach(id => {
+        const value = document.getElementById(id).value.trim();
+        setError(id, value ? '' : '필수 입력 항목입니다.');
+        if (!value) ok = false;
+      });
+      const phone = document.getElementById('phone').value.trim().replace(/\s/g, '');
+      if (phone && !/^01[016789]-?\d{3,4}-?\d{4}$/.test(phone)) {
+        setError('phone', '010-0000-0000 형식으로 입력해 주세요.');
+        ok = false;
+      }
+      return ok;
+    }
+
+    document.getElementById('checkoutForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!validate()) return;
+
+      const cart = readCart();
+      const totalPrice = cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
+      const submitBtn = document.getElementById('submitBtn');
+      submitBtn.disabled = true;
+      submitBtn.textContent = '저장 중...';
+
+      try {
+        const orderId = await createOrder({
+          customerName: document.getElementById('customerName').value.trim(),
+          phone: document.getElementById('phone').value.trim(),
+          address: document.getElementById('address').value.trim(),
+          requestMemo: document.getElementById('requestMemo').value.trim(),
+          items: cart,
+          totalPrice,
+          paymentStatus: '결제전',
+          orderStatus: '주문접수'
+        });
+        localStorage.removeItem(CART_KEY);
+        localStorage.removeItem(DRAFT_KEY);
+        localStorage.setItem(LAST_ORDER_ID_KEY, orderId);
+        window.location.href = `order.html?id=${encodeURIComponent(orderId)}`;
+      } catch (error) {
+        console.error(error);
+        alert('주문 저장 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+        submitBtn.disabled = false;
+        submitBtn.textContent = '결제 전 주문 저장';
+      }
+    });
+
+    document.getElementById('clearDraftBtn').addEventListener('click', () => {
+      localStorage.removeItem(DRAFT_KEY);
+      FIELDS.forEach(id => document.getElementById(id).value = '');
+    });
+
+    loadDraft();
+    FIELDS.forEach(id => {
+      document.getElementById(id).addEventListener('input', saveDraft);
+    });
+    updateCartBadge();
+    renderSummary();
+  </script>
+</body>
+</html>

@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>관리자 - 공권유술 해운대 도장</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">공</span><strong>공권유술 해운대 도장<span>관리자</span></strong></a>
+      <nav class="main-nav">
+        <a href="index.html">상품</a>
+        <a href="order.html">주문 확인</a>
+        <a href="admin.html" class="active">관리자</a>
+        <a href="cart.html" class="cart-link">장바구니 <span class="cart-badge" id="cartBadge">0</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <section class="panel admin-login" id="loginPanel">
+      <h1>관리자 로그인</h1>
+      <p>실습용 비밀번호는 <strong>admin123</strong>입니다. 운영 전에는 Firebase Authentication 같은 서버 기반 인증을 붙이세요.</p>
+      <div class="form-group">
+        <label for="adminPassword">비밀번호</label>
+        <input id="adminPassword" type="password" autocomplete="current-password" />
+      </div>
+      <button type="button" class="btn-primary full" id="loginBtn">로그인</button>
+    </section>
+
+    <section id="adminApp" class="hidden">
+      <div class="page-title-bar">
+        <h1>관리자</h1>
+        <p id="storageLabel">저장소 확인 중</p>
+      </div>
+
+      <div class="tabs">
+        <button type="button" class="tab-button active" data-tab="productsTab">상품 관리</button>
+        <button type="button" class="tab-button" data-tab="ordersTab">주문 목록</button>
+      </div>
+
+      <section id="productsTab">
+        <div class="admin-grid">
+          <form class="panel admin-panel" id="productForm">
+            <h2 id="formTitle">상품 등록</h2>
+            <input type="hidden" id="productId" />
+            <div class="form-group"><label for="name">상품명 *</label><input id="name" required /></div>
+            <div class="form-grid">
+              <div class="form-group"><label for="price">정가 *</label><input id="price" type="number" min="0" required /></div>
+              <div class="form-group"><label for="discountPrice">판매가 *</label><input id="discountPrice" type="number" min="0" required /></div>
+            </div>
+            <div class="form-grid">
+              <div class="form-group"><label for="category">카테고리</label><input id="category" value="기타" /></div>
+              <div class="form-group"><label for="stock">재고</label><input id="stock" type="number" min="0" value="0" /></div>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="status">상태</label>
+                <select id="status"><option>판매중</option><option>품절</option><option>숨김</option></select>
+              </div>
+              <div class="form-group"><label for="order">정렬</label><input id="order" type="number" min="1" value="99" /></div>
+            </div>
+            <div class="form-group"><label for="imageUrl">이미지 URL</label><input id="imageUrl" placeholder="image/MainImage.png 또는 https://..." /></div>
+            <div class="form-group"><label for="description">설명</label><textarea id="description"></textarea></div>
+            <button type="submit" class="btn-primary full">상품 저장</button>
+            <button type="button" class="btn-ghost full" style="margin-top:8px" id="resetFormBtn">새 상품 입력</button>
+          </form>
+
+          <section>
+            <div class="toolbar" style="grid-template-columns:1fr auto">
+              <input id="productSearch" type="search" placeholder="상품 검색" />
+              <button type="button" class="btn-ghost" id="refreshProductsBtn">새로고침</button>
+            </div>
+            <div style="overflow:auto">
+              <table class="admin-table">
+                <thead>
+                  <tr><th>상품</th><th>가격</th><th>재고</th><th>상태</th><th>관리</th></tr>
+                </thead>
+                <tbody id="productRows"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section id="ordersTab" class="hidden">
+        <div class="toolbar" style="grid-template-columns:1fr 180px auto">
+          <input id="orderSearch" type="search" placeholder="주문번호, 이름, 연락처 검색" />
+          <select id="orderStatusFilter"><option value="">전체 상태</option></select>
+          <button type="button" class="btn-ghost" id="refreshOrdersBtn">새로고침</button>
+        </div>
+        <div style="overflow:auto">
+          <table class="admin-table">
+            <thead>
+              <tr><th>주문</th><th>고객</th><th>상품</th><th>금액</th><th>상태</th><th>관리</th></tr>
+            </thead>
+            <tbody id="orderRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer">공권유술 해운대 도장 © 2026</footer>
+
+  <script type="module">
+    import {
+      ORDER_STATUSES,
+      deleteProductById,
+      getOrders,
+      getProducts,
+      saveProduct,
+      storageModeLabel,
+      updateOrderById
+    } from './js/data-store.js';
+
+    const ADMIN_KEY = 'mall-admin-ok';
+    let products = [];
+    let orders = [];
+
+    function money(value) {
+      return `${Number(value || 0).toLocaleString()}원`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[char]));
+    }
+
+    function formatDate(value) {
+      if (value?.toDate) return value.toDate().toLocaleString('ko-KR');
+      if (!value) return '-';
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('ko-KR');
+    }
+
+    function readCart() {
+      try {
+        const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        return Array.isArray(cart) ? cart : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function updateCartBadge() {
+      const total = readCart().reduce((sum, item) => sum + Number(item.qty || 0), 0);
+      const badge = document.getElementById('cartBadge');
+      badge.textContent = total;
+      badge.style.display = total > 0 ? 'inline-flex' : 'none';
+    }
+
+    function showAdmin() {
+      document.getElementById('loginPanel').classList.add('hidden');
+      document.getElementById('adminApp').classList.remove('hidden');
+      document.getElementById('storageLabel').textContent = `현재 저장소: ${storageModeLabel()}`;
+      loadProducts();
+      loadOrders();
+    }
+
+    function productFormData() {
+      return {
+        name: document.getElementById('name').value,
+        price: document.getElementById('price').value,
+        discountPrice: document.getElementById('discountPrice').value,
+        category: document.getElementById('category').value,
+        stock: document.getElementById('stock').value,
+        status: document.getElementById('status').value,
+        order: document.getElementById('order').value,
+        imageUrl: document.getElementById('imageUrl').value,
+        description: document.getElementById('description').value
+      };
+    }
+
+    function resetForm() {
+      document.getElementById('productForm').reset();
+      document.getElementById('productId').value = '';
+      document.getElementById('formTitle').textContent = '상품 등록';
+      document.getElementById('category').value = '기타';
+      document.getElementById('stock').value = '0';
+      document.getElementById('order').value = '99';
+      document.getElementById('status').value = '판매중';
+    }
+
+    function editProduct(id) {
+      const product = products.find(item => item.id === id);
+      if (!product) return;
+      document.getElementById('productId').value = product.id;
+      document.getElementById('name').value = product.name || '';
+      document.getElementById('price').value = product.price || 0;
+      document.getElementById('discountPrice').value = product.discountPrice || product.price || 0;
+      document.getElementById('category').value = product.category || '기타';
+      document.getElementById('stock').value = product.stock || 0;
+      document.getElementById('status').value = product.status || '판매중';
+      document.getElementById('order').value = product.order || 99;
+      document.getElementById('imageUrl').value = product.imageUrl || '';
+      document.getElementById('description').value = product.description || '';
+      document.getElementById('formTitle').textContent = '상품 수정';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function removeProduct(id) {
+      if (!confirm('상품을 삭제할까요?')) return;
+      await deleteProductById(id);
+      await loadProducts();
+    }
+
+    function renderProducts() {
+      const keyword = document.getElementById('productSearch').value.trim().toLowerCase();
+      const rows = document.getElementById('productRows');
+      const visible = products.filter(product => [product.name, product.category, product.status].join(' ').toLowerCase().includes(keyword));
+      if (visible.length === 0) {
+        rows.innerHTML = '<tr><td colspan="5">상품이 없습니다.</td></tr>';
+        return;
+      }
+      rows.innerHTML = visible.map(product => `
+        <tr>
+          <td><strong>${escapeHtml(product.name)}</strong><br><span>${escapeHtml(product.category || '기타')}</span></td>
+          <td>${money(product.discountPrice || product.price)}<br><span>정가 ${money(product.price)}</span></td>
+          <td>${Number(product.stock || 0).toLocaleString()}</td>
+          <td>${escapeHtml(product.status || '판매중')}</td>
+          <td>
+            <div class="table-actions">
+              <button type="button" class="btn-ghost" data-edit="${escapeHtml(product.id)}">수정</button>
+              <button type="button" class="btn-danger" data-delete="${escapeHtml(product.id)}">삭제</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+      rows.querySelectorAll('[data-edit]').forEach(button => button.addEventListener('click', () => editProduct(button.dataset.edit)));
+      rows.querySelectorAll('[data-delete]').forEach(button => button.addEventListener('click', () => removeProduct(button.dataset.delete)));
+    }
+
+    async function loadProducts() {
+      products = await getProducts({ includeHidden: true });
+      renderProducts();
+    }
+
+    function renderOrderStatusOptions() {
+      const filter = document.getElementById('orderStatusFilter');
+      const current = filter.value;
+      filter.innerHTML = '<option value="">전체 상태</option>' + ORDER_STATUSES.map(status => `<option>${status}</option>`).join('');
+      filter.value = current;
+    }
+
+    function orderText(order) {
+      return (order.items || []).map(item => `${item.name} × ${item.qty}`).join(', ');
+    }
+
+    function renderOrders() {
+      const keyword = document.getElementById('orderSearch').value.trim().toLowerCase();
+      const status = document.getElementById('orderStatusFilter').value;
+      const rows = document.getElementById('orderRows');
+      const visible = orders.filter(order => {
+        const text = [order.id, order.customerName, order.phone, order.address, orderText(order)].join(' ').toLowerCase();
+        return (!keyword || text.includes(keyword)) && (!status || order.orderStatus === status);
+      });
+      if (visible.length === 0) {
+        rows.innerHTML = '<tr><td colspan="6">주문이 없습니다.</td></tr>';
+        return;
+      }
+      rows.innerHTML = visible.map(order => `
+        <tr>
+          <td><strong>${escapeHtml(order.id)}</strong><br><span>${formatDate(order.createdAt)}</span></td>
+          <td>${escapeHtml(order.customerName || '-')}<br>${escapeHtml(order.phone || '-')}<br><span>${escapeHtml(order.address || '-')}</span></td>
+          <td>${escapeHtml(orderText(order) || '-')}</td>
+          <td>${money(order.totalPrice)}<br><span>${escapeHtml(order.paymentStatus || '결제전')}</span></td>
+          <td>
+            <select data-order-status="${escapeHtml(order.id)}">
+              ${ORDER_STATUSES.map(status => `<option ${status === order.orderStatus ? 'selected' : ''}>${status}</option>`).join('')}
+            </select>
+          </td>
+          <td>
+            <div class="table-actions">
+              <button type="button" class="btn-ghost" data-paid="${escapeHtml(order.id)}">결제완료</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+      rows.querySelectorAll('[data-order-status]').forEach(select => {
+        select.addEventListener('change', async () => {
+          await updateOrderById(select.dataset.orderStatus, { orderStatus: select.value });
+          await loadOrders();
+        });
+      });
+      rows.querySelectorAll('[data-paid]').forEach(button => {
+        button.addEventListener('click', async () => {
+          await updateOrderById(button.dataset.paid, { paymentStatus: '결제완료', orderStatus: '결제완료' });
+          await loadOrders();
+        });
+      });
+    }
+
+    async function loadOrders() {
+      orders = await getOrders();
+      renderOrderStatusOptions();
+      renderOrders();
+    }
+
+    document.getElementById('loginBtn').addEventListener('click', () => {
+      if (document.getElementById('adminPassword').value !== 'admin123') {
+        alert('비밀번호가 맞지 않습니다.');
+        return;
+      }
+      sessionStorage.setItem(ADMIN_KEY, '1');
+      showAdmin();
+    });
+    document.getElementById('adminPassword').addEventListener('keydown', event => {
+      if (event.key === 'Enter') document.getElementById('loginBtn').click();
+    });
+
+    document.querySelectorAll('.tab-button').forEach(button => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('.tab-button').forEach(item => item.classList.remove('active'));
+        document.querySelectorAll('#productsTab, #ordersTab').forEach(item => item.classList.add('hidden'));
+        button.classList.add('active');
+        document.getElementById(button.dataset.tab).classList.remove('hidden');
+      });
+    });
+
+    document.getElementById('productForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const id = document.getElementById('productId').value;
+      await saveProduct(productFormData(), id);
+      resetForm();
+      await loadProducts();
+    });
+
+    document.getElementById('resetFormBtn').addEventListener('click', resetForm);
+    document.getElementById('productSearch').addEventListener('input', renderProducts);
+    document.getElementById('orderSearch').addEventListener('input', renderOrders);
+    document.getElementById('orderStatusFilter').addEventListener('change', renderOrders);
+    document.getElementById('refreshProductsBtn').addEventListener('click', loadProducts);
+    document.getElementById('refreshOrdersBtn').addEventListener('click', loadOrders);
+
+    updateCartBadge();
+    if (sessionStorage.getItem(ADMIN_KEY) === '1') showAdmin();
+  </script>
+</body>
+</html>

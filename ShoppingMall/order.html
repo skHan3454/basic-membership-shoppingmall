@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>주문 확인 - 공권유술 해운대 도장</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="logo"><span class="logo-mark">공</span><strong>공권유술 해운대 도장<span>기초반 회원권 등록</span></strong></a>
+      <nav class="main-nav">
+        <a href="index.html">상품</a>
+        <a href="order.html" class="active">주문 확인</a>
+        <a href="admin.html">관리자</a>
+        <a href="cart.html" class="cart-link">장바구니 <span class="cart-badge" id="cartBadge">0</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="page-title-bar">
+      <h1>주문 확인</h1>
+      <p>주문번호 또는 연락처로 비회원 주문을 조회합니다.</p>
+    </div>
+
+    <section class="panel lookup-panel">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="keyword">주문번호 또는 연락처</label>
+          <input id="keyword" type="search" placeholder="order-... 또는 010-0000-0000" />
+        </div>
+        <div class="form-group">
+          <label>&nbsp;</label>
+          <button type="button" class="btn-primary full" id="lookupBtn">조회</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="lookup-results" id="results">
+      <div class="empty-msg">조회할 주문 정보를 입력해 주세요.</div>
+    </section>
+  </main>
+
+  <footer class="site-footer">공권유술 해운대 도장 © 2026</footer>
+
+  <script type="module">
+    import { getOrders } from './js/data-store.js';
+
+    const CART_KEY = 'cart';
+    const LAST_ORDER_ID_KEY = 'mall-last-order-id';
+
+    function money(value) {
+      return `${Number(value || 0).toLocaleString()}원`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[char]));
+    }
+
+    function formatDate(value) {
+      if (value?.toDate) return value.toDate().toLocaleString('ko-KR');
+      if (!value) return '-';
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('ko-KR');
+    }
+
+    function readCart() {
+      try {
+        const cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+        return Array.isArray(cart) ? cart : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function updateCartBadge() {
+      const total = readCart().reduce((sum, item) => sum + Number(item.qty || 0), 0);
+      const badge = document.getElementById('cartBadge');
+      badge.textContent = total;
+      badge.style.display = total > 0 ? 'inline-flex' : 'none';
+    }
+
+    function matches(order, keyword) {
+      const normalized = keyword.toLowerCase().replace(/\s|-/g, '');
+      return [order.id, order.phone].some(value => String(value || '').toLowerCase().replace(/\s|-/g, '').includes(normalized));
+    }
+
+    function render(orders) {
+      const results = document.getElementById('results');
+      if (orders.length === 0) {
+        results.innerHTML = '<div class="empty-msg">일치하는 주문이 없습니다.</div>';
+        return;
+      }
+      results.innerHTML = orders.map(order => `
+        <article class="lookup-card">
+          <div class="lookup-card-head">
+            <div>
+              <span>주문번호</span>
+              <strong>${escapeHtml(order.id)}</strong>
+            </div>
+            <span class="status-pill">${escapeHtml(order.orderStatus || '주문접수')} · ${escapeHtml(order.paymentStatus || '결제전')}</span>
+          </div>
+          <div class="lookup-meta">
+            <div><span>주문일</span><strong>${formatDate(order.createdAt)}</strong></div>
+            <div><span>이름</span><strong>${escapeHtml(order.customerName || '-')}</strong></div>
+            <div><span>연락처</span><strong>${escapeHtml(order.phone || '-')}</strong></div>
+            <div><span>총 금액</span><strong>${money(order.totalPrice)}</strong></div>
+          </div>
+          <div class="lookup-meta">
+            <div style="grid-column:1/-1"><span>주소</span><strong>${escapeHtml(order.address || '-')}</strong></div>
+          </div>
+          <div>
+            ${(order.items || []).map(item => `
+              <div class="order-item-row">
+                <span>${escapeHtml(item.name)} × ${Number(item.qty || 0)}</span>
+                <strong>${money(Number(item.price || 0) * Number(item.qty || 0))}</strong>
+              </div>
+            `).join('')}
+          </div>
+        </article>
+      `).join('');
+    }
+
+    async function lookup(keyword) {
+      const value = keyword.trim();
+      if (!value) {
+        alert('주문번호 또는 연락처를 입력해 주세요.');
+        return;
+      }
+      const orders = await getOrders();
+      render(orders.filter(order => matches(order, value)));
+    }
+
+    document.getElementById('lookupBtn').addEventListener('click', () => lookup(document.getElementById('keyword').value));
+    document.getElementById('keyword').addEventListener('keydown', event => {
+      if (event.key === 'Enter') lookup(event.currentTarget.value);
+    });
+
+    updateCartBadge();
+    const queryId = new URLSearchParams(location.search).get('id') || localStorage.getItem(LAST_ORDER_ID_KEY);
+    if (queryId) {
+      document.getElementById('keyword').value = queryId;
+      lookup(queryId);
+    }
+  </script>
+</body>
+</html>

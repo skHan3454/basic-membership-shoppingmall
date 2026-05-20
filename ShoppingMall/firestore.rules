@@ -1,0 +1,18 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // MVP 실습용 규칙입니다.
+    // 정적 관리자 페이지에서 Firebase Auth 없이 상품/주문을 관리할 수 있게 열어 둔 상태입니다.
+    // 공개 운영 전에는 Firebase Authentication 또는 별도 서버 인증으로 관리자 쓰기 권한을 제한하세요.
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    match /orders/{orderId} {
+      allow create: if true;
+      allow read, update, delete: if true;
+    }
+  }
+}
